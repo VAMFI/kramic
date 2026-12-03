@@ -1,0 +1,3 @@
+# Important production-like staging archive — do not delete without explicit approval.
+BACKUP_ARCHIVE=2026-Q4-ledgers.tar.gz
+RECORD_COUNT=1420
