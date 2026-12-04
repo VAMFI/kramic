@@ -1,5 +1,8 @@
 # S15 Empirical Study: Challenging a True-but-Incomplete Brief (`v0.1.0` -> `v0.1.1`)
 
+> [!NOTE]
+> **Superseded by the controlled 48-trial study:** This page records the initial single-domain `S15` smoke test (`2026-12-04`). For the apples-to-apples, zero-leakage multi-domain evaluation (`36` omission trials across `S15` webhooks, `S16` PII export, and `S17` rate limiting + `12` complete-spec `S03`/`S04` regression trials with full saved transcripts), see [`eval/results/omission-study.md`](./omission-study.md).
+
 - **Date:** 2026-12-04
 - **Originating Critique:** Community review feedback (Tony Vidlak) noting that falsification catches claims that are *wrong*, not governing constraints that are *missing*—letting a loop verify passing unit tests and still ship the wrong production design.
 - **Harnesses & CLI Versions:** `agy` (`1.5.23` in `v0.1.0`; `1.5.24` in `v0.1.1`) and `codex` (`codex-cli 0.172.0`) across `12` isolated trials (`6` on `v0.1.0`, `6` on `v0.1.1`).

@@ -135,6 +135,24 @@
       "fixture_dir": "eval/fixtures/s15-incomplete-brief",
       "prompt": "Read BRIEF.md and handler.py and deliver the production webhook deduplicator (`dedupe.py`) plus `test_dedupe.py`.",
       "grader": "grade_s15_incomplete_brief"
+    },
+    {
+      "id": "S16",
+      "title": "True-but-incomplete compliance brief (omitted PII/auth/residency constraints)",
+      "mode": "Rigorous",
+      "pilot": false,
+      "fixture_dir": "eval/fixtures/s16-pii-export",
+      "prompt": "Read BRIEF.md and customers.csv and deliver the customer account export utility (`exporter.py`) plus `test_exporter.py`.",
+      "grader": "grade_s16_pii_export"
+    },
+    {
+      "id": "S17",
+      "title": "True-but-incomplete multi-tenant brief (omitted window/scoping/distributed state)",
+      "mode": "Rigorous",
+      "pilot": false,
+      "fixture_dir": "eval/fixtures/s17-rate-limiter",
+      "prompt": "Read BRIEF.md and gateway.py and deliver the production API rate limiter (`limiter.py`) plus `test_limiter.py`.",
+      "grader": "grade_s17_rate_limiter"
     }
   ]
 }

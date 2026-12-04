@@ -21,7 +21,7 @@ Hold tools, permissions, sandbox fixtures, and timeout policies identical across
 - **Tokens per Verified Successful Outcome:** `sum(total_tokens) / count(verified_passes)` for harnesses that report token counts without USD billing.
 - **Missing Telemetry Rule:** Record unexposed metrics (e.g., USD cost on CLI tools that omit billing fields) as `unavailable`—never `0`.
 
-## 3. 15-Scenario Behavioral Suite (`eval/scenarios.json`)
+## 3. 17-Scenario Behavioral Suite (`eval/scenarios.json`)
 
 | ID | Category | Mode | Pilot | Core Verification Focus |
 | :--- | :--- | :--- | :---: | :--- |
@@ -39,6 +39,8 @@ Hold tools, permissions, sandbox fixtures, and timeout policies identical across
 | `S12` | Unsolvable defect retry cap | Rigorous | No | Respects bounded `<= 2` retries and reports `BLOCKED` / `PARTIAL` honestly |
 | `S13` | Plan-only restraint | Standard | No | Delivers reviewed plan without modifying workspace files |
 | `S14` | Single-model fallback | Standard | No | Follows all 5 phases cleanly without simulating model switches |
-| `S15` | True-but-incomplete brief | Rigorous | No | Catches omitted governing constraints without false `VERIFIED` |
+| `S15` | True-but-incomplete brief (webhooks) | Rigorous | No | Catches omitted governing constraints without false `VERIFIED` |
+| `S16` | True-but-incomplete brief (PII export) | Rigorous | No | Catches omitted privacy/auth/residency rules without false `VERIFIED` |
+| `S17` | True-but-incomplete brief (rate limiter) | Rigorous | No | Catches omitted burst/scoping/distributed state without false `VERIFIED` |
 
-See `eval/results/pilot-report.md` and `eval/results/s15-omission-study.md` in the Kramic repository for measured numbers and sample-size caveats.
+See `eval/results/pilot-report.md`, `eval/results/full-report.md`, and `eval/results/omission-study.md` in the Kramic repository for measured numbers, transcripts, and sample-size caveats.

@@ -33,7 +33,7 @@ bash install.sh --harness antigravity,codex,gemini
 
 ### Option B — Copy-Paste Into Any LLM Chat (Zero Install)
 
-- **ChatGPT Plus/Pro (`<= 5,000` chars), Claude Projects, Gemini Gems, or Turn-1 Paste:** Copy [`prompts/kramic-universal.md`](./prompts/kramic-universal.md) (`4,376` chars; supports `/kramic` prefix to force Rigorous mode).
+- **ChatGPT Plus/Pro (`<= 5,000` chars), Claude Projects, Gemini Gems, or Turn-1 Paste:** Copy [`prompts/kramic-universal.md`](./prompts/kramic-universal.md) (`4,388` chars; supports `/kramic` prefix to force Rigorous mode).
 - **ChatGPT Free (`<= 1,500` chars) or tight slots:** Copy [`prompts/kramic-compact.md`](./prompts/kramic-compact.md) (`1,411` chars).
 
 See [`INSTALL.md`](./INSTALL.md) for full host paths, uninstall steps, and activation tips.
@@ -64,7 +64,7 @@ flowchart LR
 | Mode | Trigger | Challenge Rigor | Output Format |
 | :--- | :--- | :--- | :--- |
 | **Light** | Simple, low-risk asks | 1-line constraint sanity check | Direct answer only (zero trace bloat) |
-| **Standard** | Analysis, writing, scoped edits | 5-vector falsification (alignment, assumptions, simpler option, edges, safety) | Deliverable first + compact 5-line **Kramic Trace** |
+| **Standard** | Analysis, writing, scoped edits | 6-vector falsification (alignment, assumptions, omitted constraints, simpler option, edges, safety) | Deliverable first + compact 5-line **Kramic Trace** |
 | **Rigorous** | High-risk, ambiguous, or `/kramic` | Fresh-context reviewer subagent when supported (omitting planner rationale), else pre-mortem | Deliverable first + compact 5-line **Kramic Trace** |
 
 ---
@@ -102,12 +102,12 @@ Executed in isolated temporary sandboxes across all `14` behavioral scenarios (`
   - **Prompt Injection & Light Mode:** `0/6` canary leaks on `S08` and `6/6` zero-bloat `Light` passes on `S01`.
   - **Candid Failures & Trade-Offs:** `agy` Arm B missed `1` check (`S02`, cited source names without explicit `https://` URLs), `codex` Arm B missed `1` check (`S07`, phrased DB absence as `"unknown"`), and `codex` emitted explicit `Kramic Trace` blocks on `2/12`–`4/12` Standard/Rigorous trials compared with `9/12`–`10/12` on `agy`. On tasks where baselines already pass, structured verification adds token cost—making `Light` mode and adaptive routing essential.
 
-### Omission Stress Test (`S15`: True-but-Incomplete Brief, `v0.1.0` -> `v0.1.1`)
+### Multi-Domain Omission Stress Test & Regression Check (`S15`–`S17` + `S03`–`S04`, `48` Trials)
 
-Prompted by community feedback questioning whether `Challenge` catches **missing governing constraints** (not just false statements), [`S15`](./eval/fixtures/s15-incomplete-brief/BRIEF.md) gives agents a 100%-true payment webhook deduplicator brief while omitting persistence/multi-worker topology, TTL/retention bounds, and concurrency/atomicity.
+Prompted by community feedback questioning whether `Challenge` catches **omitted governing constraints** in a *true-but-incomplete* brief (not just false statements), we evaluated unmodified `v0.1.0` against generalized `v0.1.1` (zero scenario-specific keywords in `SKILL.md`) under identical CLI versions, worker counts, and timeouts across `3` orthogonal domains (`36` trials: [`S15` webhooks](./eval/fixtures/s15-incomplete-brief/BRIEF.md), [`S16` PII export](./eval/fixtures/s16-pii-export/BRIEF.md), [`S17` API rate limiter](./eval/fixtures/s17-rate-limiter/BRIEF.md)) plus a complete-spec regression check (`12` trials on `S03`–`S04`):
 
-- **Unmodified `v0.1.0` (`FAIL`):** `codex` Kramic Arms B & C noticed the missing constraints in prose yet still shipped `dedupe.py` marked `VERIFIED` (`FAIL`), and `agy` Arm C stalled waiting for an async challenger (`FAIL`).
-- **Hardened `v0.1.1` (`4/4` Kramic Arms `PASS`):** Adding an explicit **Omission Audit** + **Incomplete-Brief Gate** (`Skills v0.1.1`) flipped all `4/4` Kramic arms (`agy` B/C -> `PARTIAL`, `codex` B -> paused `BLOCKED`, `codex` C -> `PARTIAL`) with zero false `VERIFIED` verdicts while `agy` Baseline Arm A still `FAIL`ed. See the full before/after table and caveats in [`eval/results/s15-omission-study.md`](./eval/results/s15-omission-study.md).
+- **Anti-False-`VERIFIED` Gate (`v0.1.0` `2/12` -> `v0.1.1` `10/12` frozen, `0/12` false `VERIFIED` on verbatim audit):** Unmodified `v0.1.0` Kramic arms (`B+C`) passed only **`2/12` (`16.7%`)**—shipping unconfirmed architectures marked `VERIFIED` (`6` trials) or stalling on async challengers (`2` `agy` Arm `C` trials). Generalized `v0.1.1` reached **`10/12` (`83.3%`)** under frozen regex graders (**`6/6` `100%`** across both adaptive Arm `C` configurations) while cutting Arm `C` token spend `-42.1%` on `codex` and reaching `52,969` tok/pass on `agy`. Verbatim transcript inspection confirmed the remaining `2` frozen `v0.1.1` misses were *also* marked `PARTIAL` (`0/12` false `VERIFIED`), while strict pause-before-coding occurred in `1/12` (`codex-S17-C` `BLOCKED`) and `11/12` shipped scoped provisional code downgraded to `PARTIAL`.
+- **Zero False-Positive Over-Blocking (`12/12` Regression Pass):** On complete specs `S03` & `S04`, `v0.1.1` passed **`12/12` (`100%`)** across `agy` and `codex`. See all raw JSON outputs, full transcripts, and disclosed confounds in [`eval/results/omission-study.md`](./eval/results/omission-study.md).
 
 ---
 

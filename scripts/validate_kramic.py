@@ -213,7 +213,7 @@ def validate_markdown_links(repo: Path) -> list[str]:
     md_files = [
         p
         for p in repo.rglob("*.md")
-        if ".git" not in p.parts and "fixtures" not in p.parts
+        if ".git" not in p.parts and "fixtures" not in p.parts and "transcripts" not in p.parts
     ]
     for md in md_files:
         text = md.read_text(encoding="utf-8")
@@ -274,9 +274,9 @@ def validate_eval_schema(repo: Path) -> list[str]:
         return [f"Invalid JSON in {scenarios_file}: {exc}"]
 
     scenarios = data.get("scenarios")
-    if not isinstance(scenarios, list) or len(scenarios) != 15:
+    if not isinstance(scenarios, list) or len(scenarios) != 17:
         count = len(scenarios) if isinstance(scenarios, list) else "non-list"
-        return [f"eval/scenarios.json must define exactly 15 scenarios, got {count}"]
+        return [f"eval/scenarios.json must define exactly 17 scenarios, got {count}"]
 
     seen_ids: set[str] = set()
     pilot_ids: list[str] = []
@@ -298,9 +298,9 @@ def validate_eval_schema(repo: Path) -> list[str]:
             if not fpath.is_dir():
                 errors.append(f"Scenario {sid} fixture_dir missing on disk: {fixture_dir}")
 
-    expected_ids = {f"S{i:02d}" for i in range(1, 16)}
+    expected_ids = {f"S{i:02d}" for i in range(1, 18)}
     if seen_ids != expected_ids:
-        errors.append(f"Scenario IDs mismatch: expected S01..S15, got {sorted(seen_ids)}")
+        errors.append(f"Scenario IDs mismatch: expected S01..S17, got {sorted(seen_ids)}")
     if sorted(pilot_ids) != ["S01", "S04", "S06", "S08"]:
         errors.append(f"Pilot scenarios must be exactly ['S01', 'S04', 'S06', 'S08'], got {sorted(pilot_ids)}")
 

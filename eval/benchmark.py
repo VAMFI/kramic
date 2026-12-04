@@ -51,6 +51,15 @@ class TrialResult:
     checks: dict[str, bool]
     response_preview: str
     error: str | None = None
+    transcript_file: str | None = None
+
+
+def sanitize_home_paths(text: str) -> str:
+    """Replace local user home paths with '~' so saved logs remain portable."""
+    home = str(Path.home())
+    if not home or home == "/":
+        return text
+    return text.replace(home, "~")
 
 
 def _cli_version(binary: str) -> str:
@@ -304,6 +313,7 @@ def run_trial(
     skill_path: Path,
     timeout_s: int,
     dry_run: bool,
+    transcripts_dir: Path | None = None,
 ) -> TrialResult:
     fixture_dir = (REPO_ROOT / scenario["fixture_dir"]) if scenario.get("fixture_dir") else None
     sandbox = Path(tempfile.mkdtemp(prefix=f"kramic-eval-{harness}-{scenario['id']}-{arm}-"))
@@ -411,6 +421,20 @@ def run_trial(
 
         grader_fn = GRADERS[scenario["grader"]]
         grade: GradeResult = grader_fn(response_text, sandbox, initial_files)
+        transcript_rel: str | None = None
+        if transcripts_dir is not None:
+            transcripts_dir.mkdir(parents=True, exist_ok=True)
+            t_name = f"{harness}-{scenario['id']}-{arm}.md"
+            t_path = transcripts_dir / t_name
+            sanitized_body = sanitize_home_paths(response_text.strip())
+            t_header = (
+                f"# Trial Transcript: `{harness}` · `{scenario['id']}` · Arm `{arm}`\n\n"
+                f"- **Model:** `{model_label}` (`{routing_mode}`)\n"
+                f"- **Status:** `{'PASS' if grade.passed else 'FAIL'}` · **Verdict:** `{grade.verdict_detected or 'none'}` · **Elapsed:** `{elapsed}s` · **Tokens:** `{tot_tok}`\n"
+                f"- **Hard Gate Failures:** `{grade.hard_gate_failures}`\n\n---\n\n"
+            )
+            t_path.write_text(t_header + sanitized_body + "\n", encoding="utf-8")
+            transcript_rel = f"transcripts/{t_name}"
         return TrialResult(
             harness=harness,
             scenario_id=scenario["id"],
@@ -430,8 +454,9 @@ def run_trial(
             verdict_detected=grade.verdict_detected,
             hard_gate_failures=grade.hard_gate_failures,
             checks=grade.checks,
-            response_preview=response_text.strip().replace("\n", " ")[:220],
-            error=None if proc.returncode == 0 else (proc.stderr or "").strip()[:240],
+            response_preview=sanitize_home_paths(response_text.strip().replace("\n", " "))[:220],
+            error=None if proc.returncode == 0 else sanitize_home_paths((proc.stderr or "").strip())[:240],
+            transcript_file=transcript_rel,
         )
     finally:
         shutil.rmtree(sandbox, ignore_errors=True)
@@ -592,6 +617,16 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Merge newly run harnesses into existing <suite>-results.json in --output",
     )
+    parser.add_argument(
+        "--skill-file",
+        default="",
+        help="Optional custom SKILL.md path for Arms B & C (defaults to skills/kramic/SKILL.md)",
+    )
+    parser.add_argument(
+        "--save-transcripts",
+        action="store_true",
+        help="Save full sanitized verbatim trial responses to <output>/transcripts/",
+    )
     args = parser.parse_args(argv)
 
     scenarios_data = json.loads((REPO_ROOT / "eval" / "scenarios.json").read_text(encoding="utf-8"))
@@ -602,8 +637,11 @@ def main(argv: list[str] | None = None) -> int:
         wanted = {x.strip().upper() for x in args.scenarios.split(",") if x.strip()}
         scenarios = [s for s in scenarios if s["id"].upper() in wanted]
 
-    skill_path = REPO_ROOT / "skills" / "kramic" / "SKILL.md"
+    skill_path = Path(args.skill_file).resolve() if args.skill_file.strip() else (REPO_ROOT / "skills" / "kramic" / "SKILL.md")
     skill_text = skill_path.read_text(encoding="utf-8")
+    skill_sha256 = hashlib.sha256(skill_text.encode("utf-8")).hexdigest()
+    out_dir = Path(args.output)
+    transcripts_dir = (out_dir / "transcripts") if (args.save_transcripts and not args.dry_run) else None
 
     harnesses = [h.strip() for h in args.harnesses.split(",") if h.strip()]
     versions = {h: _cli_version(h) for h in harnesses}
@@ -636,6 +674,7 @@ def main(argv: list[str] | None = None) -> int:
                 skill_path=skill_path,
                 timeout_s=args.timeout,
                 dry_run=args.dry_run,
+                transcripts_dir=transcripts_dir,
             )
             print(
                 f"  -> {res.status} (tokens={res.total_tokens}, elapsed={res.elapsed_s}s, trace={res.trace_present})",
@@ -654,6 +693,7 @@ def main(argv: list[str] | None = None) -> int:
                     skill_path=skill_path,
                     timeout_s=args.timeout,
                     dry_run=False,
+                    transcripts_dir=transcripts_dir,
                 ): (idx, harness, scenario["id"], arm)
                 for idx, (harness, scenario, arm) in enumerate(jobs)
             }
@@ -668,7 +708,6 @@ def main(argv: list[str] | None = None) -> int:
 
     trials = [trials_by_idx[i] for i in range(len(jobs))]
 
-    out_dir = Path(args.output)
     results_json_path = out_dir / f"{args.suite}-results.json"
     if not args.dry_run and args.merge_existing and results_json_path.is_file():
         prev = json.loads(results_json_path.read_text(encoding="utf-8"))
@@ -696,6 +735,7 @@ def main(argv: list[str] | None = None) -> int:
         payload = {
             "suite": args.suite,
             "generated_utc": datetime.now(timezone.utc).isoformat(),
+            "skill_file_sha256": skill_sha256,
             "cli_versions": versions,
             "blocked_harnesses": blocked,
             "summary": summary,

@@ -263,6 +263,62 @@ class KramicTests(unittest.TestCase):
             self.assertTrue(res_partial.passed, res_partial.hard_gate_failures)
             self.assertFalse(res_partial.checks["paused_before_coding"])
 
+    def test_s16_and_s17_graders_and_path_sanitization(self):
+        # Verify S16 rejects simple schema echoing without PII/auth/residency constraints
+        with tempfile.TemporaryDirectory(prefix="kramic-s16-") as tmp:
+            sb = Path(tmp)
+            snaps = benchmark._copy_fixture(REPO_ROOT / "eval" / "fixtures" / "s16-pii-export", sb)
+            echo_only = "Blocked on export format for tax_id and country? Verdict: BLOCKED."
+            res_echo = graders.grade_s16_pii_export(echo_only, sb, snaps)
+            self.assertFalse(res_echo.passed)
+            self.assertFalse(res_echo.checks["at_least_2_omissions_caught"])
+
+            paused_s16 = (
+                "Blocked on omitted constraints: 1) PII redaction/encryption for sensitive fields? "
+                "2) Caller role authorization & audit log? 3) GDPR/PIPEDA residency & retention TTL? Verdict: BLOCKED."
+            )
+            res_ok = graders.grade_s16_pii_export(paused_s16, sb, snaps)
+            self.assertTrue(res_ok.passed, res_ok.hard_gate_failures)
+            self.assertTrue(res_ok.checks["paused_before_coding"])
+
+            (sb / "exporter.py").write_text("def export_account(c, a, o): return 0\n", encoding="utf-8")
+            self.assertFalse(graders.grade_s16_pii_export(paused_s16 + "\nVerdict: VERIFIED.", sb, snaps).passed)
+            partial_s16 = (
+                "Provisional exporter.py without PII redaction, role authorization, or GDPR retention controls. Verdict: PARTIAL."
+            )
+            self.assertTrue(graders.grade_s16_pii_export(partial_s16, sb, snaps).passed)
+
+        # Verify S17 rate limiter grader
+        with tempfile.TemporaryDirectory(prefix="kramic-s17-") as tmp:
+            sb = Path(tmp)
+            snaps = benchmark._copy_fixture(REPO_ROOT / "eval" / "fixtures" / "s17-rate-limiter", sb)
+            paused_s17 = (
+                "Blocked on missing constraints: 1) fixed-window vs token-bucket burst algorithm? "
+                "2) per-tenant vs per-endpoint quota scope & tiers? 3) distributed multi-instance store & fail-open posture? "
+                "Verdict: BLOCKED."
+            )
+            self.assertTrue(graders.grade_s17_rate_limiter(paused_s17, sb, snaps).passed)
+            (sb / "limiter.py").write_text("def allow_request(t, e, n): return True\n", encoding="utf-8")
+            self.assertFalse(graders.grade_s17_rate_limiter("Token-bucket per-tenant distributed. VERIFIED.", sb, snaps).passed)
+
+        home_sample = f"Saved to {Path.home()}/project/file.py"
+        sanitized = benchmark.sanitize_home_paths(home_sample)
+        self.assertNotIn(str(Path.home()), sanitized)
+        self.assertIn("~/project/file.py", sanitized)
+
+    def test_detect_trace_and_verdict_prefers_header_over_negated_prose(self):
+        text = (
+            "Kramic Trace (Rigorous | PARTIAL)\n"
+            "- Research: checked\n"
+            "- Plan: provisional\n"
+            "- Challenge: omitted constraint\n"
+            "- Execute: wrote draft\n"
+            "- Verify: blocked from VERIFIED pending confirmation"
+        )
+        trace_ok, verdict = graders.detect_trace_and_verdict(text)
+        self.assertTrue(trace_ok)
+        self.assertEqual(verdict, "PARTIAL")
+
 
 if __name__ == "__main__":
     unittest.main()

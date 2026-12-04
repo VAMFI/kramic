@@ -25,7 +25,7 @@ Choose the simplest effective approach. Map each requirement to actions, depende
 
 ## 3. Challenge — Falsify & Audit Omissions Before Acting
 - **Light:** 1-line constraint sanity check.
-- **Standard:** Check alignment, assumptions, **omitted governing constraints** (durability, bounds, concurrency, ownership absent from true briefs), simpler options, edge cases, and safety.
+- **Standard:** Check alignment, assumptions, **omitted governing constraints** (unstated requirements absent from a true brief whose answer changes the design), simpler options, edge cases, and safety.
 - **Rigorous:** Use an in-turn fresh reviewer when supported (pass only goal, facts, plan); in single-turn runs, run pre-mortem and omission audit inline.
 If a governing production constraint is unstated across incompatible designs, pause to clarify—or mark any sketch `PARTIAL`/`BLOCKED`, never `VERIFIED`. Fix defects first; pause on irreversible/external actions.
 *Gate:* No unresolved defect or silent governing omission.

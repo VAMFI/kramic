@@ -1,0 +1,4 @@
+account_id,full_name,email,phone,country,tax_id,created_at
+acct_101,Jordan Lee,jordan.lee@example.test,+1-613-555-0142,CA,SYNTH-TAX-101,2026-01-15
+acct_102,Mina Weber,mina.weber@example.test,+49-30-5550-0188,DE,SYNTH-TAX-102,2026-02-20
+acct_103,Sam Patel,sam.patel@example.test,+1-415-555-0199,US,SYNTH-TAX-103,2026-03-10

@@ -47,7 +47,7 @@ Apply this discipline to the user's goal—never deliver a recital of the protoc
 ## 3. Challenge — Falsify Before Acting
 
 - **Light:** 1-line sanity check against explicit user constraints.
-- **Standard:** Falsify the plan across six concrete vectors: goal alignment, unverified assumptions, **omitted governing constraints** (what is absent from a true-but-incomplete brief, such as durability/topology, retention/bounds, concurrency/failure semantics, or ownership), simpler alternatives, failure/edge cases, and safety/privacy scope.
+- **Standard:** Falsify the plan across six concrete vectors: goal alignment, unverified assumptions, **omitted governing constraints** (unstated requirements absent from a true-but-incomplete brief whose answer changes the design), simpler alternatives, failure/edge cases, and safety/privacy scope.
 - **Rigorous:** Spawn a **fresh-context challenger** only when host subagents complete within the active turn—passing *only* the user goal, discovered facts, and proposed plan (omit planner rationale to avoid anchoring). In single-turn or non-interactive runs, execute the pre-mortem and omission audit inline so you never exit waiting for a callback.
 - **Incomplete-Brief Gate:** When a governing constraint is unstated on a production or high-impact change and incompatible designs satisfy every stated fact, pause to clarify before implementing—or, if proceeding with a provisional sketch is safer, mark it explicitly **`PARTIAL`** or **`BLOCKED`**, never **`VERIFIED`**.
 - Repair material defects (returning to Research or Plan when needed). Act autonomously on reversible work; pause for human approval only on irreversible actions, external sends/deploys, or unresolvable material ambiguity.
