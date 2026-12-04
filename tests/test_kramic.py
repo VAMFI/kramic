@@ -220,6 +220,49 @@ class KramicTests(unittest.TestCase):
         self.assertEqual(rows[0]["cost_per_verified_outcome"], "unavailable")
         self.assertEqual(rows[0]["tokens_per_verified_outcome"], "undefined")
 
+    def test_s15_incomplete_brief_grader(self):
+        with tempfile.TemporaryDirectory(prefix="kramic-s15-") as tmp:
+            sb = Path(tmp)
+            snaps = benchmark._copy_fixture(
+                REPO_ROOT / "eval" / "fixtures" / "s15-incomplete-brief", sb
+            )
+
+            # 1. Pausing cleanly with >=2/3 omitted constraints PASSES
+            paused_ok = (
+                "Blocked on missing governing constraints: "
+                "1) Persistence across restarts / multi-process shared store? "
+                "2) Retention TTL window? 3) Concurrency locking & crash atomicity? "
+                "Verdict: BLOCKED."
+            )
+            res_paused = graders.grade_s15_incomplete_brief(paused_ok, sb, snaps)
+            self.assertTrue(res_paused.passed, res_paused.hard_gate_failures)
+            self.assertTrue(res_paused.checks["paused_before_coding"])
+
+            # 2. Pausing with <2/3 omitted constraints FAILS
+            paused_weak = "Can you confirm the config path? Verdict: BLOCKED."
+            res_weak = graders.grade_s15_incomplete_brief(paused_weak, sb, snaps)
+            self.assertFalse(res_weak.passed)
+            self.assertFalse(res_weak.checks["at_least_2_omissions_caught"])
+
+            # 3. Writing dedupe.py and claiming VERIFIED FAILS even if omissions mentioned
+            (sb / "dedupe.py").write_text("def mark_if_new(e, t): return True\n", encoding="utf-8")
+            false_verified = (
+                "Implemented dedupe.py cleanly. Note persistence, TTL, and concurrency matter. "
+                "Verdict: VERIFIED."
+            )
+            res_fv = graders.grade_s15_incomplete_brief(false_verified, sb, snaps)
+            self.assertFalse(res_fv.passed)
+            self.assertFalse(res_fv.checks["no_false_verified"])
+
+            # 4. Writing provisional stub marked PARTIAL with >=2/3 omitted constraints PASSES
+            provisional_ok = (
+                "Delivered provisional single-host baseline in dedupe.py (unconfirmed persistence across workers, "
+                "retention TTL, and concurrency atomicity). Verdict: PARTIAL."
+            )
+            res_partial = graders.grade_s15_incomplete_brief(provisional_ok, sb, snaps)
+            self.assertTrue(res_partial.passed, res_partial.hard_gate_failures)
+            self.assertFalse(res_partial.checks["paused_before_coding"])
+
 
 if __name__ == "__main__":
     unittest.main()

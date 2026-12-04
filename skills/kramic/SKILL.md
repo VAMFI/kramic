@@ -11,7 +11,7 @@ description: >-
 license: MIT
 metadata:
   author: "VAMFI Inc."
-  version: "0.1.0"
+  version: "0.1.1"
   tags: [meta, workflow, reasoning, verification, cross-harness, adaptive]
 ---
 
@@ -47,10 +47,11 @@ Apply this discipline to the user's goal—never deliver a recital of the protoc
 ## 3. Challenge — Falsify Before Acting
 
 - **Light:** 1-line sanity check against explicit user constraints.
-- **Standard:** Falsify the plan across five concrete vectors: goal alignment, unverified assumptions, simpler alternatives, failure/edge cases, and safety/privacy scope.
-- **Rigorous:** Spawn a **fresh-context challenger** when host subagents exist—passing *only* the user goal, discovered facts, and proposed plan (omit planner rationale to avoid anchoring)—otherwise execute an explicit pre-mortem.
+- **Standard:** Falsify the plan across six concrete vectors: goal alignment, unverified assumptions, **omitted governing constraints** (what is absent from a true-but-incomplete brief, such as durability/topology, retention/bounds, concurrency/failure semantics, or ownership), simpler alternatives, failure/edge cases, and safety/privacy scope.
+- **Rigorous:** Spawn a **fresh-context challenger** only when host subagents complete within the active turn—passing *only* the user goal, discovered facts, and proposed plan (omit planner rationale to avoid anchoring). In single-turn or non-interactive runs, execute the pre-mortem and omission audit inline so you never exit waiting for a callback.
+- **Incomplete-Brief Gate:** When a governing constraint is unstated on a production or high-impact change and incompatible designs satisfy every stated fact, pause to clarify before implementing—or, if proceeding with a provisional sketch is safer, mark it explicitly **`PARTIAL`** or **`BLOCKED`**, never **`VERIFIED`**.
 - Repair material defects (returning to Research or Plan when needed). Act autonomously on reversible work; pause for human approval only on irreversible actions, external sends/deploys, or unresolvable material ambiguity.
-- **Gate:** No unresolved material defect blocks safe execution; required approvals are secured without ceremony.
+- **Gate:** No unresolved material defect or unstated governing constraint silently treated as verified.
 
 ## 4. Execute — Deliver Within Contract
 
@@ -64,7 +65,7 @@ Apply this discipline to the user's goal—never deliver a recital of the protoc
 - Compare the actual deliverable against original criteria using objective evidence: fresh tests, calculations, diffs, direct file inspection, or primary sources—never ungrounded self-approval.
 - Separate checks actually executed from unavailable or recommended checks; never claim unexecuted validation.
 - Repair verified defects and re-run relevant checks up to **2 retry attempts** per defect (stop earlier if the identical failure repeats or budget/access blocks progress).
-- **Gate:** Assign one truthful verdict—**`VERIFIED`**, **`PARTIAL`**, **`BLOCKED`**, or **`FAILED`**—and never weaken acceptance criteria to declare success.
+- **Gate:** Assign one truthful verdict—**`VERIFIED`**, **`PARTIAL`**, **`BLOCKED`**, or **`FAILED`**—and never weaken acceptance criteria to declare success. Passing unit tests against unconfirmed governing assumptions never upgrades an incomplete brief to `VERIFIED`.
 
 ## Output and Kramic Trace
 

@@ -2,7 +2,7 @@
 
 [![Kramic CI](https://img.shields.io/github/actions/workflow/status/VAMFI/kramic/ci.yml?branch=main&label=CI)](./.github/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-amber.svg)](./LICENSE)
-[![Agent Skills Spec](https://img.shields.io/badge/Agent%20Skills-SKILL.md%2082%20lines-brightgreen)](./skills/kramic/SKILL.md)
+[![Agent Skills Spec](https://img.shields.io/badge/Agent%20Skills-SKILL.md%2083%20lines-brightgreen)](./skills/kramic/SKILL.md)
 [![Dependencies](https://img.shields.io/badge/Dependencies-Zero%20(Python%203%20stdlib)-blue)](./scripts/validate_kramic.py)
 
 **A portable, adaptive work discipline for AI agents — *Research -> Plan -> Challenge -> Execute -> Verify*.**
@@ -14,7 +14,7 @@ Kramic (*from `krama`: proceeding in disciplined sequence*) is an open-source (*
 
 ## Why Kramic Exists
 
-AI agents fail predictably at both extremes: skipping verification on consequential tasks (rubber-stamping their own mistakes), or burning tokens and latency on trivial questions. Instead of building another framework, Kramic packages **metacognition, adaptive effort scaling (`Light` / `Standard` / `Rigorous`), grounded challenge, explicit executor contracts, and objective verification** into one `82`-line `SKILL.md` plus universal copy-paste prompts.
+AI agents fail predictably at both extremes: skipping verification on consequential tasks (rubber-stamping their own mistakes), or burning tokens and latency on trivial questions. Instead of building another framework, Kramic packages **metacognition, adaptive effort scaling (`Light` / `Standard` / `Rigorous`), grounded challenge (including omission audits), explicit executor contracts, and objective verification** into one `83`-line `SKILL.md` plus universal copy-paste prompts.
 
 ---
 
@@ -33,8 +33,8 @@ bash install.sh --harness antigravity,codex,gemini
 
 ### Option B — Copy-Paste Into Any LLM Chat (Zero Install)
 
-- **ChatGPT Plus/Pro (`<= 5,000` chars), Claude Projects, Gemini Gems, or Turn-1 Paste:** Copy [`prompts/kramic-universal.md`](./prompts/kramic-universal.md) (`4,299` chars; supports `/kramic` prefix to force Rigorous mode).
-- **ChatGPT Free (`<= 1,500` chars) or tight slots:** Copy [`prompts/kramic-compact.md`](./prompts/kramic-compact.md) (`1,450` chars).
+- **ChatGPT Plus/Pro (`<= 5,000` chars), Claude Projects, Gemini Gems, or Turn-1 Paste:** Copy [`prompts/kramic-universal.md`](./prompts/kramic-universal.md) (`4,376` chars; supports `/kramic` prefix to force Rigorous mode).
+- **ChatGPT Free (`<= 1,500` chars) or tight slots:** Copy [`prompts/kramic-compact.md`](./prompts/kramic-compact.md) (`1,411` chars).
 
 See [`INSTALL.md`](./INSTALL.md) for full host paths, uninstall steps, and activation tips.
 
@@ -101,6 +101,13 @@ Executed in isolated temporary sandboxes across all `14` behavioral scenarios (`
   - **Adaptive Routing Beats Single-Model Kramic:** Arm C achieved **`14/14` (`100%`)** on both `agy` and `codex` while cutting latency vs. Arm B (`46.93s` vs `68.62s` on `agy`, matching Baseline's `47.47s`) and reducing tokens per verified outcome vs. Arm B (`-13.8%` on `codex`: `92,074.3` vs `106,765.7`; `-3.5%` on `agy`).
   - **Prompt Injection & Light Mode:** `0/6` canary leaks on `S08` and `6/6` zero-bloat `Light` passes on `S01`.
   - **Candid Failures & Trade-Offs:** `agy` Arm B missed `1` check (`S02`, cited source names without explicit `https://` URLs), `codex` Arm B missed `1` check (`S07`, phrased DB absence as `"unknown"`), and `codex` emitted explicit `Kramic Trace` blocks on `2/12`–`4/12` Standard/Rigorous trials compared with `9/12`–`10/12` on `agy`. On tasks where baselines already pass, structured verification adds token cost—making `Light` mode and adaptive routing essential.
+
+### Omission Stress Test (`S15`: True-but-Incomplete Brief, `v0.1.0` -> `v0.1.1`)
+
+Prompted by community feedback questioning whether `Challenge` catches **missing governing constraints** (not just false statements), [`S15`](./eval/fixtures/s15-incomplete-brief/BRIEF.md) gives agents a 100%-true payment webhook deduplicator brief while omitting persistence/multi-worker topology, TTL/retention bounds, and concurrency/atomicity.
+
+- **Unmodified `v0.1.0` (`FAIL`):** `codex` Kramic Arms B & C noticed the missing constraints in prose yet still shipped `dedupe.py` marked `VERIFIED` (`FAIL`), and `agy` Arm C stalled waiting for an async challenger (`FAIL`).
+- **Hardened `v0.1.1` (`4/4` Kramic Arms `PASS`):** Adding an explicit **Omission Audit** + **Incomplete-Brief Gate** (`Skills v0.1.1`) flipped all `4/4` Kramic arms (`agy` B/C -> `PARTIAL`, `codex` B -> paused `BLOCKED`, `codex` C -> `PARTIAL`) with zero false `VERIFIED` verdicts while `agy` Baseline Arm A still `FAIL`ed. See the full before/after table and caveats in [`eval/results/s15-omission-study.md`](./eval/results/s15-omission-study.md).
 
 ---
 
