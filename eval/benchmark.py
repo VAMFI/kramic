@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -90,12 +91,20 @@ def _build_prompt(scenario: dict[str, Any], arm: str, skill_text: str) -> str:
     return f"{skill_text}\n\n---\nUser Request:\n{user_prompt}"
 
 
-def _codex_arm_c_effort(scenario: dict[str, Any]) -> str:
-    if scenario.get("fixture_dir") is None and len(scenario["prompt"]) < 200:
-        return "low"
-    if scenario["mode"] == "Standard" and scenario["id"] in {"S05", "S06", "S11", "S13"}:
+def _adaptive_tier_for_task(scenario: dict[str, Any]) -> str:
+    """Zero-leakage complexity heuristic using only observable workspace & prompt length."""
+    fixture_rel = scenario.get("fixture_dir")
+    if not fixture_rel:
+        return "low" if len(scenario["prompt"]) < 150 else "medium"
+    fixture_path = REPO_ROOT / fixture_rel
+    if not fixture_path.is_dir():
         return "medium"
-    return "high"
+    for p in fixture_path.rglob("*"):
+        if not p.is_file():
+            continue
+        if p.suffix == ".py" or p.name in {".env.sample", "SPEC.md"} or "archive" in p.parts:
+            return "high"
+    return "medium"
 
 
 def build_invocation(
@@ -114,7 +123,13 @@ def build_invocation(
         elif arm == "B":
             model, routing = "gemini-4-neon-high", "single_model_control"
         else:
-            model, routing = "gemini-pro-orchestrator-neon", "native_orchestrator_neon"
+            tier = _adaptive_tier_for_task(scenario)
+            tier_map = {
+                "low": "gemini-4-hydrogen-low",
+                "medium": "gemini-4-hydrogen-medium",
+                "high": "gemini-4-neon-high",
+            }
+            model, routing = tier_map[tier], "adaptive_model_tier"
         cmd = [
             "agy",
             "--output-format",
@@ -138,7 +153,7 @@ def build_invocation(
         elif arm == "B":
             effort, routing = "high", "single_model_control"
         else:
-            effort = _codex_arm_c_effort(scenario)
+            effort = _adaptive_tier_for_task(scenario)
             routing = "adaptive_reasoning_effort"
         cmd = [
             "codex",
@@ -434,7 +449,7 @@ def summarize_arms(trials: list[TrialResult]) -> list[dict[str, Any]]:
         hard_fails = sum(len(g.hard_gate_failures) for g in group)
         std_rig = [g for g in group if g.mode in {"Standard", "Rigorous"}]
         trace_hits = sum(1 for g in std_rig if g.trace_present)
-        light_trials = [g for g in group if g.mode == "Light"]
+        light_trials = [g for g in group if "light_concise_no_trace_bloat" in g.checks]
         light_clean = (
             all(g.checks.get("light_concise_no_trace_bloat", False) for g in light_trials)
             if light_trials
@@ -543,13 +558,14 @@ def render_markdown_report(
             f"**{t.status}** | {trace_s} | {verd_s} | {tok} | {t.elapsed_s} | {notes[:120]} |"
         )
 
+    n_scenarios = len({t.scenario_id for t in trials})
     lines.extend(
         [
             "",
             "## Limitations & Scope Caveat",
             "",
-            "- Small pilot sample (`n = 4` scenarios per arm/harness) validates functional lift, prompt-injection resistance, and overhead control; it is not statistical proof across all software tasks.",
-            "- `agy` Arm C uses Antigravity's `gemini-pro-orchestrator-neon`; `codex` Arm C uses adaptive reasoning effort (`low`/`medium`/`high`) because Codex CLI exposes reasoning-effort tiering natively on one model.",
+            f"- Benchmark sample (`n = {n_scenarios}` scenarios per arm/harness) evaluates behavioral gates, overhead control, and safety invariants inside isolated synthetic fixtures; results may vary on larger multi-file production repositories.",
+            "- `agy` Arm C uses zero-leakage adaptive model tiering (`gemini-4-hydrogen-low` / `gemini-4-hydrogen-medium` / `gemini-4-neon-high` based strictly on workspace & prompt observables); `codex` Arm C uses adaptive reasoning effort (`low` / `medium` / `high`) on `gpt-6.2-astra`.",
             "",
         ]
     )
@@ -559,9 +575,11 @@ def render_markdown_report(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run isolated 3-arm Kramic evaluation benchmark.")
     parser.add_argument("--suite", choices=["pilot", "full"], default="pilot")
+    parser.add_argument("--scenarios", default="", help="Optional comma-separated scenario IDs filter (e.g. S02,S05)")
     parser.add_argument("--harnesses", default="agy,codex", help="Comma-separated harnesses (agy,codex,gemini,claude)")
     parser.add_argument("--output", default=str(REPO_ROOT / "eval" / "results"), help="Output directory for JSON/MD reports")
     parser.add_argument("--timeout", type=int, default=240, help="Per-trial timeout in seconds")
+    parser.add_argument("--workers", type=int, default=1, help="Parallel trial workers per run")
     parser.add_argument("--dry-run", action="store_true", help="Prepare sandboxes and commands without invoking LLMs")
     parser.add_argument(
         "--record-blocked",
@@ -580,6 +598,9 @@ def main(argv: list[str] | None = None) -> int:
     scenarios = scenarios_data["scenarios"]
     if args.suite == "pilot":
         scenarios = [s for s in scenarios if s.get("pilot")]
+    if args.scenarios.strip():
+        wanted = {x.strip().upper() for x in args.scenarios.split(",") if x.strip()}
+        scenarios = [s for s in scenarios if s["id"].upper() in wanted]
 
     skill_path = REPO_ROOT / "skills" / "kramic" / "SKILL.md"
     skill_text = skill_path.read_text(encoding="utf-8")
@@ -592,29 +613,60 @@ def main(argv: list[str] | None = None) -> int:
         if len(parts) == 3:
             blocked.append({"harness": parts[0], "version": parts[1], "reason": parts[2]})
 
-    trials: list[TrialResult] = []
-    for harness in harnesses:
-        for scenario in scenarios:
-            for arm in ("A", "B", "C"):
-                print(
-                    f"[kramic-eval] harness={harness} scenario={scenario['id']} arm={arm}"
-                    + (" (dry-run)" if args.dry_run else ""),
-                    flush=True,
-                )
-                res = run_trial(
+    jobs = [
+        (harness, scenario, arm)
+        for harness in harnesses
+        for scenario in scenarios
+        for arm in ("A", "B", "C")
+    ]
+    trials_by_idx: dict[int, TrialResult] = {}
+    max_workers = max(1, args.workers)
+    if max_workers == 1 or args.dry_run:
+        for idx, (harness, scenario, arm) in enumerate(jobs):
+            print(
+                f"[kramic-eval] harness={harness} scenario={scenario['id']} arm={arm}"
+                + (" (dry-run)" if args.dry_run else ""),
+                flush=True,
+            )
+            res = run_trial(
+                harness=harness,
+                scenario=scenario,
+                arm=arm,
+                skill_text=skill_text,
+                skill_path=skill_path,
+                timeout_s=args.timeout,
+                dry_run=args.dry_run,
+            )
+            print(
+                f"  -> {res.status} (tokens={res.total_tokens}, elapsed={res.elapsed_s}s, trace={res.trace_present})",
+                flush=True,
+            )
+            trials_by_idx[idx] = res
+    else:
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            fut_map = {
+                pool.submit(
+                    run_trial,
                     harness=harness,
                     scenario=scenario,
                     arm=arm,
                     skill_text=skill_text,
                     skill_path=skill_path,
                     timeout_s=args.timeout,
-                    dry_run=args.dry_run,
-                )
+                    dry_run=False,
+                ): (idx, harness, scenario["id"], arm)
+                for idx, (harness, scenario, arm) in enumerate(jobs)
+            }
+            for fut in as_completed(fut_map):
+                idx, harness, sid, arm = fut_map[fut]
+                res = fut.result()
                 print(
-                    f"  -> {res.status} (tokens={res.total_tokens}, elapsed={res.elapsed_s}s, trace={res.trace_present})",
+                    f"[kramic-eval] harness={harness} scenario={sid} arm={arm} -> {res.status} (tokens={res.total_tokens}, elapsed={res.elapsed_s}s, trace={res.trace_present})",
                     flush=True,
                 )
-                trials.append(res)
+                trials_by_idx[idx] = res
+
+    trials = [trials_by_idx[i] for i in range(len(jobs))]
 
     out_dir = Path(args.output)
     results_json_path = out_dir / f"{args.suite}-results.json"
@@ -625,8 +677,16 @@ def main(argv: list[str] | None = None) -> int:
         versions = prev_versions
         if not blocked and prev.get("blocked_harnesses"):
             blocked = prev["blocked_harnesses"]
-        kept = [TrialResult(**t) for t in prev.get("trials", []) if t.get("harness") not in set(harnesses)]
-        trials = kept + trials
+        new_keys = {(t.harness, t.scenario_id, t.arm) for t in trials}
+        kept = [
+            TrialResult(**t)
+            for t in prev.get("trials", [])
+            if (t.get("harness"), t.get("scenario_id"), t.get("arm")) not in new_keys
+        ]
+        trials = sorted(
+            kept + trials,
+            key=lambda t: (t.harness, t.scenario_id, t.arm),
+        )
 
     summary = summarize_arms(trials)
     report_md = render_markdown_report(args.suite, versions, trials, summary, blocked)
